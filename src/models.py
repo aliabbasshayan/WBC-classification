@@ -4,7 +4,7 @@ Neural Network Architectures for Explainable WBC Classification.
 Provides:
 1. WBCBaselineCNN: A lightweight, custom 4-stage convolutional neural network
    designed for rapid, accurate CPU training with clean Grad-CAM feature maps.
-2. WBCMobileNetV3: Transfer learning model leveraging MobileNetV3-Small with
+2. WBCMobileNetV3: Transfer learning model leveraging MobileNetV3 variants with
    configurable pretrained weights and robust offline fallback.
 3. Model factory and Grad-CAM target layer resolution utilities.
 """
@@ -83,24 +83,40 @@ class WBCBaselineCNN(nn.Module):
 
 class WBCMobileNetV3(nn.Module):
     """
-    MobileNetV3-Small transfer learning architecture for WBC classification.
+    MobileNetV3 transfer learning architecture for WBC classification.
     Pretrained on ImageNet with customized classification head.
     Parameter count: ~1.8M parameters.
     """
 
-    def __init__(self, num_classes: int = 5, pretrained: bool = True, dropout_rate: float = 0.2):
+    def __init__(
+        self,
+        num_classes: int = 5,
+        pretrained: bool = True,
+        dropout_rate: float = 0.2,
+        variant: str = "small",
+    ):
         super().__init__()
-        
+        if variant not in {"small", "large"}:
+            raise ValueError(f"Unsupported MobileNetV3 variant: {variant}")
+
         weights = None
         if pretrained:
             try:
-                weights = models.MobileNet_V3_Small_Weights.DEFAULT
+                weights = (
+                    models.MobileNet_V3_Small_Weights.DEFAULT
+                    if variant == "small"
+                    else models.MobileNet_V3_Large_Weights.DEFAULT
+                )
             except Exception as e:
                 print(f"[Warning] Could not load default weights: {e}. Falling back to random initialization.")
                 weights = None
 
         try:
-            base_model = models.mobilenet_v3_small(weights=weights)
+            base_model = (
+                models.mobilenet_v3_small(weights=weights)
+                if variant == "small"
+                else models.mobilenet_v3_large(weights=weights)
+            )
         except Exception as exc:
             if weights is None:
                 raise
@@ -108,7 +124,11 @@ class WBCMobileNetV3(nn.Module):
                 f"[Warning] Could not load MobileNetV3-Small pretrained weights: "
                 f"{exc}. Falling back to random initialization."
             )
-            base_model = models.mobilenet_v3_small(weights=None)
+            base_model = (
+                models.mobilenet_v3_small(weights=None)
+                if variant == "small"
+                else models.mobilenet_v3_large(weights=None)
+            )
         self.features = base_model.features
         self.avgpool = base_model.avgpool
 
@@ -133,6 +153,40 @@ class WBCMobileNetV3(nn.Module):
         return self.features[-1]
 
 
+class WBCEfficientNetB0(nn.Module):
+    """EfficientNet-B0 transfer learning architecture for WBC classification."""
+
+    def __init__(self, num_classes: int = 5, pretrained: bool = True, dropout_rate: float = 0.3):
+        super().__init__()
+        weights = models.EfficientNet_B0_Weights.DEFAULT if pretrained else None
+        try:
+            base_model = models.efficientnet_b0(weights=weights)
+        except Exception as exc:
+            if weights is None:
+                raise
+            print(
+                f"[Warning] Could not load EfficientNet-B0 pretrained weights: "
+                f"{exc}. Falling back to random initialization."
+            )
+            base_model = models.efficientnet_b0(weights=None)
+        self.features = base_model.features
+        self.avgpool = base_model.avgpool
+        in_features = base_model.classifier[1].in_features
+        self.classifier = nn.Sequential(
+            nn.Dropout(p=dropout_rate),
+            nn.Linear(in_features, num_classes),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = torch.flatten(x, 1)
+        return self.classifier(x)
+
+    def get_gradcam_target_layer(self) -> nn.Module:
+        return self.features[-1]
+
+
 def get_model(model_name: str = "baseline_cnn", 
               num_classes: int = 5, 
               pretrained: bool = True, 
@@ -141,7 +195,7 @@ def get_model(model_name: str = "baseline_cnn",
     Model factory function.
 
     Args:
-        model_name: 'baseline_cnn' or 'mobilenet_v3_small'
+        model_name: 'baseline_cnn', 'mobilenet_v3_small', 'mobilenet_v3_large', or 'efficientnet_b0'
         num_classes: Number of target WBC classes (default 5)
         pretrained: Whether to use pretrained weights for transfer learning
         dropout_rate: Classifier dropout rate
@@ -154,5 +208,21 @@ def get_model(model_name: str = "baseline_cnn",
         return WBCBaselineCNN(num_classes=num_classes, dropout_rate=dropout_rate)
     elif model_name_lower in ["mobilenet_v3_small", "mobilenet", "mobilenet_v3"]:
         return WBCMobileNetV3(num_classes=num_classes, pretrained=pretrained, dropout_rate=dropout_rate)
+    elif model_name_lower == "mobilenet_v3_large":
+        return WBCMobileNetV3(
+            num_classes=num_classes,
+            pretrained=pretrained,
+            dropout_rate=dropout_rate,
+            variant="large",
+        )
+    elif model_name_lower in ["efficientnet_b0", "efficientnet"]:
+        return WBCEfficientNetB0(
+            num_classes=num_classes,
+            pretrained=pretrained,
+            dropout_rate=dropout_rate,
+        )
     else:
-        raise ValueError(f"Unsupported model architecture: {model_name}. Use 'baseline_cnn' or 'mobilenet_v3_small'.")
+        raise ValueError(
+            f"Unsupported model architecture: {model_name}. Use "
+            "'mobilenet_v3_large', 'efficientnet_b0', 'mobilenet_v3_small', or 'baseline_cnn'."
+        )

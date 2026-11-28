@@ -1,0 +1,45 @@
+{
+  "model_name": "efficientnet_b0",
+  "best_val_macro_f1": 0.042105263157894736,
+  "total_epochs_trained": 1,
+  "total_time_seconds": 9.161283016204834,
+  "history": {
+    "train_loss": [
+      0.7488343829200381
+    ],
+    "train_acc": [
+      0.2261904761904762
+    ],
+    "train_f1": [
+      0.14291171477079795
+    ],
+    "val_loss": [
+      0.47770049836900497
+    ],
+    "val_acc": [
+      0.1111111111111111
+    ],
+    "val_f1": [
+      0.042105263157894736
+    ],
+    "lr": [
+      0.0005
+    ]
+  },
+  "config": {
+    "image_size": 224,
+    "batch_size": 8,
+    "lr": 0.0005,
+    "weight_decay": 0.0001,
+    "use_class_weights": true,
+    "subset_fraction": 0.01,
+    "seed": 42,
+    "use_focal_loss": true,
+    "label_smoothing": 0.05,
+    "focal_gamma": 2.0,
+    "use_weighted_sampler": true,
+    "use_clahe": true,
+    "use_randaugment": true,
+    "freeze_epochs": 3
+  }
+}

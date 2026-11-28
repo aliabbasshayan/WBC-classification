@@ -85,7 +85,10 @@ class WBCInferenceEngine:
         # Initialize Grad-CAM
         self.target_layer = self.model.get_gradcam_target_layer()
         self.gradcam = GradCAM(self.model, self.target_layer)
-        self.transform = get_val_transforms(self.image_size)
+        self.transform = get_val_transforms(
+            self.image_size,
+            use_clahe=self.config.get("use_clahe", False),
+        )
 
     def validate_image_quality(self, pil_image: Image.Image) -> Dict[str, Any]:
         """

@@ -82,7 +82,10 @@ def evaluate_model_on_test(checkpoint_path: str,
         image_size=actual_image_size,
         batch_size=batch_size,
         subset_fraction=subset_fraction,
-        seed=42
+        seed=42,
+        use_clahe=config.get("use_clahe", False),
+        use_weighted_sampler=False,
+        use_randaugment=False,
     )
 
     print(f"Test samples to evaluate: {len(test_loader.dataset)}")

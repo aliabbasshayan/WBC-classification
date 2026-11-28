@@ -130,7 +130,9 @@ def load_inference_engine(model_type: str = "baseline_cnn") -> Optional[WBCInfer
     """Caches model weights once per session."""
     checkpoint_map = {
         "Baseline CNN (Custom 4-Stage)": "artifacts/baseline_cnn_best.pt",
-        "MobileNetV3-Small (Transfer Learning)": "artifacts/mobilenet_v3_small_best.pt"
+        "MobileNetV3-Small (Transfer Learning)": "artifacts/mobilenet_v3_small_best.pt",
+        "MobileNetV3-Large (Transfer Learning)": "artifacts/mobilenet_v3_large_best.pt",
+        "EfficientNet-B0 (Transfer Learning)": "artifacts/efficientnet_b0_best.pt",
     }
     ckpt_path = str(Path(project_root) / checkpoint_map.get(model_type, "artifacts/baseline_cnn_best.pt"))
     if not os.path.exists(ckpt_path):
@@ -149,6 +151,10 @@ def get_available_models() -> List[str]:
         available.append("Baseline CNN (Custom 4-Stage)")
     if os.path.exists(Path(project_root) / "artifacts" / "mobilenet_v3_small_best.pt"):
         available.append("MobileNetV3-Small (Transfer Learning)")
+    if os.path.exists(Path(project_root) / "artifacts" / "mobilenet_v3_large_best.pt"):
+        available.append("MobileNetV3-Large (Transfer Learning)")
+    if os.path.exists(Path(project_root) / "artifacts" / "efficientnet_b0_best.pt"):
+        available.append("EfficientNet-B0 (Transfer Learning)")
     return available
 
 
@@ -204,7 +210,7 @@ st.sidebar.markdown("### ⚙️ Model Settings")
 available_models = get_available_models()
 
 if available_models:
-    preferred_model = "MobileNetV3-Small (Transfer Learning)"
+    preferred_model = "EfficientNet-B0 (Transfer Learning)"
     default_index = available_models.index(preferred_model) if preferred_model in available_models else 0
     selected_model_type = st.sidebar.selectbox(
         "Active Architecture:", available_models, index=default_index,

@@ -1,8 +1,9 @@
 # Explainable WBC Classification
 
 CPU-friendly five-class white blood-cell image classification using PyTorch,
-MobileNetV3-Small or a custom CNN, Grad-CAM explanations, calibration metrics,
-and a Streamlit interface.
+EfficientNet-B0/MobileNetV3 transfer learning, CLAHE preprocessing, focal loss,
+strong augmentation, soft-voting/TTA utilities, Grad-CAM explanations,
+calibration metrics, and a Streamlit interface.
 
 ## Dataset
 
@@ -40,12 +41,13 @@ If the environment already exists, install/update the dependencies with:
 Run a short CPU smoke test first:
 
 ```powershell
-& "$env:USERPROFILE\anaconda3\envs\wbc-ai\python.exe" src/train.py --model mobilenet_v3_small --subset 0.03 --epochs 2 --batch_size 16 --image_size 128
+& "$env:USERPROFILE\anaconda3\envs\wbc-ai\python.exe" src/train.py --model efficientnet_b0 --subset 0.03 --epochs 2 --batch_size 16 --image_size 224
 ```
 
 For the recommended accuracy run, omit `--subset` so every training image is
-used. The default is now MobileNetV3-Small with ImageNet transfer learning,
-because the saved baseline CNN has a substantially lower held-out macro-F1.
+used. The default is now EfficientNet-B0 with ImageNet transfer learning. Training
+uses CLAHE, RandAugment, a weighted sampler, focal loss with label smoothing,
+and two-stage fine-tuning. These settings are configurable in `run_training`.
 Checkpoints are saved in `artifacts/`, and training history/curves are saved in
 `results/`. Training can resume from a latest checkpoint with `--resume`.
 

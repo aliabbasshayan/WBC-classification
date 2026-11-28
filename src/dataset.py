@@ -16,7 +16,7 @@ import random
 from typing import Dict, List, Optional, Tuple, Any
 from PIL import Image
 import torch
-from torch.utils.data import Dataset, DataLoader, Subset
+from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 from sklearn.model_selection import train_test_split
 
 from src.preprocessing import (
@@ -183,7 +183,10 @@ def get_dataloaders(raw_dir: str = "data/raw",
                     num_workers: int = 0,
                     val_ratio: float = 0.15,
                     subset_fraction: Optional[float] = None,
-                    seed: int = 42) -> Tuple[DataLoader, DataLoader, DataLoader, torch.Tensor, Dict[str, Any]]:
+                    seed: int = 42,
+                    use_weighted_sampler: bool = True,
+                    use_clahe: bool = True,
+                    use_randaugment: bool = True) -> Tuple[DataLoader, DataLoader, DataLoader, torch.Tensor, Dict[str, Any]]:
     """
     Creates PyTorch DataLoaders for train, validation, and test splits.
 
@@ -236,16 +239,36 @@ def get_dataloaders(raw_dir: str = "data/raw",
     class_weights = compute_class_weights(train_counts, CLASS_NAMES)
 
     # Instantiate datasets with appropriate transforms
-    train_dataset = WBCDataset(train_items, transform=get_train_transforms(image_size))
-    val_dataset = WBCDataset(val_items, transform=get_val_transforms(image_size))
-    test_dataset = WBCDataset(test_items, transform=get_test_transforms(image_size))
+    train_dataset = WBCDataset(
+        train_items,
+        transform=get_train_transforms(
+            image_size,
+            use_clahe=use_clahe,
+            use_randaugment=use_randaugment,
+        ),
+    )
+    val_dataset = WBCDataset(val_items, transform=get_val_transforms(image_size, use_clahe=use_clahe))
+    test_dataset = WBCDataset(test_items, transform=get_test_transforms(image_size, use_clahe=use_clahe))
+
+    sampler = None
+    if use_weighted_sampler:
+        sample_weights = torch.tensor(
+            [class_weights[item["label"]] for item in train_items],
+            dtype=torch.double,
+        )
+        sampler = WeightedRandomSampler(
+            weights=sample_weights,
+            num_samples=len(sample_weights),
+            replacement=True,
+        )
 
     # Construct DataLoaders
     # pin_memory is False on CPU-only machines to avoid overhead
     train_loader = DataLoader(
         train_dataset,
         batch_size=batch_size,
-        shuffle=True,
+        shuffle=sampler is None,
+        sampler=sampler,
         num_workers=num_workers,
         pin_memory=False
     )

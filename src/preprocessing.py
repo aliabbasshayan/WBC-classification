@@ -16,13 +16,35 @@ import numpy as np
 import torch
 import torchvision.transforms as T
 from PIL import Image
+import cv2
 
 # Standard ImageNet normalization parameters (compatible with pretrained weights)
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
 
 
-def get_train_transforms(image_size: int = 128) -> T.Compose:
+class CLAHETransform:
+    """Apply CLAHE to the luminance channel while preserving stain colors."""
+
+    def __init__(self, clip_limit: float = 2.0, tile_grid_size: Tuple[int, int] = (8, 8)):
+        self._clahe = cv2.createCLAHE(
+            clipLimit=clip_limit,
+            tileGridSize=tile_grid_size,
+        )
+
+    def __call__(self, image: Image.Image) -> Image.Image:
+        rgb = np.asarray(image.convert("RGB"))
+        lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)
+        lab[:, :, 0] = self._clahe.apply(lab[:, :, 0])
+        enhanced = cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
+        return Image.fromarray(enhanced)
+
+
+def get_train_transforms(
+    image_size: int = 128,
+    use_clahe: bool = True,
+    use_randaugment: bool = True,
+) -> T.Compose:
     """
     Constructs the data augmentation pipeline for training WBC classifiers.
 
@@ -32,18 +54,25 @@ def get_train_transforms(image_size: int = 128) -> T.Compose:
     Returns:
         torchvision.transforms.Compose pipeline.
     """
-    return T.Compose([
+    transforms = [
         T.Resize((image_size, image_size), interpolation=T.InterpolationMode.BILINEAR),
         T.RandomHorizontalFlip(p=0.5),
         T.RandomVerticalFlip(p=0.5),
         T.RandomRotation(degrees=15, interpolation=T.InterpolationMode.BILINEAR),
         T.ColorJitter(brightness=0.1, contrast=0.1, saturation=0.05),
+    ]
+    if use_randaugment:
+        transforms.append(T.RandAugment(num_ops=2, magnitude=5))
+    if use_clahe:
+        transforms.insert(1, CLAHETransform())
+    transforms.extend([
         T.ToTensor(),
         T.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD)
     ])
+    return T.Compose(transforms)
 
 
-def get_val_transforms(image_size: int = 128) -> T.Compose:
+def get_val_transforms(image_size: int = 128, use_clahe: bool = True) -> T.Compose:
     """
     Constructs deterministic preprocessing for validation and test evaluation.
 
@@ -53,16 +82,21 @@ def get_val_transforms(image_size: int = 128) -> T.Compose:
     Returns:
         torchvision.transforms.Compose pipeline.
     """
-    return T.Compose([
+    transforms = [
         T.Resize((image_size, image_size), interpolation=T.InterpolationMode.BILINEAR),
+    ]
+    if use_clahe:
+        transforms.append(CLAHETransform())
+    transforms.extend([
         T.ToTensor(),
         T.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD)
     ])
+    return T.Compose(transforms)
 
 
-def get_test_transforms(image_size: int = 128) -> T.Compose:
+def get_test_transforms(image_size: int = 128, use_clahe: bool = True) -> T.Compose:
     """Alias for validation transforms ensuring identical evaluation preprocessing."""
-    return get_val_transforms(image_size=image_size)
+    return get_val_transforms(image_size=image_size, use_clahe=use_clahe)
 
 
 def denormalize_tensor(tensor: torch.Tensor) -> np.ndarray:
